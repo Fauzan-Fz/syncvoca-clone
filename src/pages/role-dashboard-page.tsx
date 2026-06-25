@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   Bell,
@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react'
 import {
   Bar,
@@ -25,6 +26,7 @@ import {
 } from 'recharts'
 
 import { BrandMark } from '@/components/brand-mark'
+import { CHART_COLORS } from '@/components/landing/chart-tokens'
 import { RoleIcon } from '@/components/role-icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -57,6 +59,59 @@ const navItems = [
   { label: 'Akses Data', icon: ShieldCheck },
   { label: 'Pengaturan', icon: Settings },
 ] as const
+
+/**
+ * Shared sidebar body — rendered inside both the persistent desktop <aside>
+ * and the mobile slide-out drawer. Single source of truth, no duplication.
+ */
+function DashboardSidebarContent({ profile }: { profile: RoleProfile }) {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-16 items-center border-b border-border px-5">
+        <BrandMark />
+      </div>
+      <div className="border-b border-border p-4">
+        <div className="flex items-center gap-3 rounded-lg bg-muted p-3">
+          <span className="inline-flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <RoleIcon role={profile.id} className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">
+              {profile.accountName}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {profile.label}
+            </p>
+          </div>
+        </div>
+      </div>
+      <nav className="flex-1 space-y-1 p-4" aria-label="Navigasi dashboard">
+        {navItems.map((item, index) => (
+          <button
+            key={item.label}
+            type="button"
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+              index === 0
+                ? 'bg-accent text-accent-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <item.icon className="size-4" aria-hidden="true" />
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      <div className="border-t border-border p-4">
+        <Button asChild className="w-full justify-start" variant="ghost">
+          <Link to="/portal">
+            <LogOut aria-hidden="true" />
+            Ganti Role
+          </Link>
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 function RoleAction({ profile }: { profile: RoleProfile }) {
   if (profile.id === 'siswa') {
@@ -370,60 +425,85 @@ function RoleDashboardContent({ profile }: { profile: RoleProfile }) {
     window.localStorage.setItem(storageKey, profile.id)
   }, [profile.id])
 
+  // --- Mobile sidebar drawer state + side-effects ---
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const closeSidebar = () => setIsSidebarOpen(false)
+
+  // Close on Escape (keyboard accessibility)
+  useEffect(() => {
+    if (!isSidebarOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeSidebar()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isSidebarOpen])
+
+  // Lock body scroll while drawer is open
+  useEffect(() => {
+    if (!isSidebarOpen) return
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = overflow
+    }
+  }, [isSidebarOpen])
+
   return (
     <div className="min-h-screen bg-muted/40">
       <div className="grid min-h-screen lg:grid-cols-[280px_1fr]">
+        {/* Desktop sidebar — persistent on lg+ */}
         <aside className="hidden border-r border-border bg-card lg:block">
-          <div className="flex h-full flex-col">
-            <div className="flex h-16 items-center border-b border-border px-5">
-              <BrandMark />
-            </div>
-            <div className="border-b border-border p-4">
-              <div className="flex items-center gap-3 rounded-lg bg-muted p-3">
-                <span className="inline-flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <RoleIcon role={profile.id} className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {profile.accountName}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {profile.label}
-                  </p>
-                </div>
-              </div>
-            </div>
-            <nav className="flex-1 space-y-1 p-4" aria-label="Navigasi dashboard">
-              {navItems.map((item, index) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                    index === 0
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  <item.icon className="size-4" aria-hidden="true" />
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-            <div className="border-t border-border p-4">
-              <Button asChild className="w-full justify-start" variant="ghost">
-                <Link to="/portal">
-                  <LogOut aria-hidden="true" />
-                  Ganti Role
-                </Link>
-              </Button>
-            </div>
-          </div>
+          <DashboardSidebarContent profile={profile} />
         </aside>
+
+        {/* Mobile slide-out drawer — below lg. Backdrop + Escape close it. */}
+        <div
+          aria-hidden={!isSidebarOpen}
+          className={`fixed inset-0 z-40 lg:hidden ${
+            isSidebarOpen ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
+        >
+          {/* Backdrop — click anywhere outside the pane to close */}
+          <div
+            className={`absolute inset-0 bg-foreground/40 transition-opacity duration-200 ${
+              isSidebarOpen ? 'opacity-100' : 'opacity-0'
+            }`}
+            onClick={closeSidebar}
+            aria-hidden="true"
+          />
+          {/* Drawer pane */}
+          <div
+            id="mobile-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigasi dashboard"
+            className={`absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-border bg-card shadow-lg transition-transform duration-200 ease-out ${
+              isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+            }`}
+          >
+            <Button
+              type="button"
+              aria-label="Tutup menu"
+              size="icon"
+              variant="ghost"
+              onClick={closeSidebar}
+              className="absolute right-3 top-3 z-10 lg:hidden"
+            >
+              <X aria-hidden="true" />
+            </Button>
+            <DashboardSidebarContent profile={profile} />
+          </div>
+        </div>
 
         <main className="min-w-0">
           <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
             <Button
+              type="button"
               aria-label="Buka menu"
+              aria-expanded={isSidebarOpen}
+              aria-controls="mobile-drawer"
+              onClick={() => setIsSidebarOpen(true)}
               className="lg:hidden"
               size="icon"
               variant="outline"
@@ -563,7 +643,7 @@ function RoleDashboardContent({ profile }: { profile: RoleProfile }) {
                         <XAxis dataKey="name" tickLine={false} axisLine={false} />
                         <YAxis tickLine={false} axisLine={false} />
                         <Tooltip />
-                        <Bar dataKey="value" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="value" fill={CHART_COLORS.primary} radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
